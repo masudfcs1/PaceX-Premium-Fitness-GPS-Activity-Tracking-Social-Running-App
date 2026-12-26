@@ -8,6 +8,8 @@
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.pacex.app",
+      "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "PaceX uses your location to draw your live GPS route and measure distance and pace during outdoor workouts.",
@@ -16,6 +18,8 @@
       }
     },
     "android": {
+      "package": "com.pacex.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#090A0D",
         "foregroundImage": "./assets/images/icon.png"
