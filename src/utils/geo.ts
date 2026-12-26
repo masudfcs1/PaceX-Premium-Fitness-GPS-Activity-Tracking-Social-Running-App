@@ -230,6 +230,46 @@ export function pointsToSvgPath(xy: Array<{ x: number; y: number }>): string {
     .join(' ');
 }
 
+export function hydrateRealTrack(
+  coords: Array<[number, number]>,
+  baseElevation = 20,
+  elevAmp = 35,
+  startTime = Date.now() - 3600_000,
+  durationSec = 2400,
+  includeHr = false,
+  baseHr = 148
+): TrackPoint[] {
+  if (coords.length === 0) return [];
+  const cumDist: number[] = [0];
+  for (let i = 1; i < coords.length; i++) {
+    cumDist.push(
+      cumDist[i - 1] + haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1])
+    );
+  }
+  const totalDist = Math.max(1, cumDist[cumDist.length - 1]);
+
+  return coords.map(([lat, lng], i) => {
+    const t = cumDist[i] / totalDist;
+    // Gentle realistic pacing wobble (±4%) so splits & best pace look natural
+    const paceCurve = Math.sin(t * Math.PI * 2) * 0.012;
+    const elev =
+      baseElevation +
+      Math.sin(t * Math.PI * 2 - 0.5) * elevAmp +
+      Math.cos(t * Math.PI * 5) * (elevAmp * 0.16);
+    const timestamp = startTime + Math.round(Math.max(0, Math.min(1, t + paceCurve)) * durationSec * 1000);
+    return {
+      lat,
+      lng,
+      elevation: Math.max(0, Math.round(elev * 10) / 10),
+      timestamp,
+      accuracy: 3.8,
+      ...(includeHr
+        ? { heartRate: Math.round(baseHr + Math.sin(t * Math.PI * 1.4) * 16 + Math.cos(t * 11) * 4) }
+        : {}),
+    };
+  });
+}
+
 export function generateSyntheticLoopTrack(
   centerLat: number,
   centerLng: number,

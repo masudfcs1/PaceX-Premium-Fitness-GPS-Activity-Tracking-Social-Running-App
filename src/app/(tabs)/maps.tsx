@@ -115,16 +115,32 @@ export default function MapsScreen() {
 
         {/* Interactive Discovery Map */}
         {activeRoute ? (
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: 10 }}>
             <InteractiveRouteMap
               track={activeRoute.track}
-              height={224}
+              height={252}
               routeColor={SPORT_MAP[activeRoute.sport].color}
               mapStyle={settings.mapStyle}
               showControls
               label={`${activeRoute.name} · ${formatDistance(activeRoute.distanceMeters, settings.units, 1)}`}
               onChangeMapStyle={(st: MapStyleType) => updateSettings({ mapStyle: st })}
             />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(
+                [
+                  ['standard', 'Streets'],
+                  ['terrain', 'Topo Terrain'],
+                  ['satellite', 'Satellite'],
+                ] as Array<[MapStyleType, string]>
+              ).map(([st, lbl]) => (
+                <Chip
+                  key={st}
+                  label={lbl}
+                  selected={settings.mapStyle === st}
+                  onPress={() => updateSettings({ mapStyle: st })}
+                />
+              ))}
+            </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button
                 title="View Details"

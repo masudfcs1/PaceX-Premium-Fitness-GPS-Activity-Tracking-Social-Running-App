@@ -49,6 +49,11 @@
 | :---: | :---: | :---: | :---: | :---: |
 | <img src="docs/media/screens/01-home.png" width="180" alt="Home Dashboard" /> | <img src="docs/media/screens/02-maps.png" width="180" alt="GPS Maps & Routes" /> | <img src="docs/media/screens/03-record.png" width="180" alt="Live GPS Recording" /> | <img src="docs/media/screens/04-groups.png" width="180" alt="Clubs & Challenges" /> | <img src="docs/media/screens/05-profile.png" width="180" alt="Athlete Profile" /> |
 
+### 2b. Real Open-Source Map Layers (Zero API Keys, Zero Watermarks)
+| Streets (Esri Dark Gray Canvas) | Topographic Terrain (OpenTopoMap) | Aerial Satellite (Esri World Imagery) |
+| :---: | :---: | :---: |
+| <img src="docs/media/screens/02-maps.png" width="240" alt="Esri Dark Gray Streets Map" /> | <img src="docs/media/screens/02b-maps-terrain.png" width="240" alt="OpenTopoMap Terrain Contours" /> | <img src="docs/media/screens/02c-maps-satellite.png" width="240" alt="Esri World Imagery Satellite" /> |
+
 ### 3. Telemetry, Analytics & Route Intelligence
 | Advanced Analytics | Activity Detail & Splits | Route Detail & Elevation | Training Plans & Goals |
 | :---: | :---: | :---: | :---: |
@@ -76,7 +81,7 @@
 | **Home Feed & Dashboard** | Dynamically computed weekly progress ring (never hardcoded static numbers), active challenges, trending routes, pull-to-refresh skeletons, sport filters, rich activity cards, like animations, comments, save & share, recommended athletes |
 | **Live GPS Recording** | Real `expo-location` tracking watcher, **honest permission banner** (never fakes GPS when unavailable), indoor/manual workout modes, auto-pause, audio cues, keep-awake, map layers (`Standard` / `Terrain` / `Satellite`), persisted draft recovery |
 | **Activity Summary & Detail** | Confetti celebration, route polyline map, elevation profile, km splits chart, photo picker, friend tags, visibility controls, inline edit/delete, threaded comments, anti-cheat review flag |
-| **Maps & Route Discovery** | Custom vector topographic map engine with zoom/recenter & layer switching, search, sport/difficulty/surface filters, offline saving, scenic route cards, **Follow Route** guidance overlay |
+| **Maps & Route Discovery** | Real **Web-Mercator (`EPSG:3857`) slippy-tile engine** powered by open-source tiles (**Esri Dark Gray Canvas + Reference labels**, **Esri World Topo**, **OpenTopoMap** contours, and **Esri World Imagery** satellite — zero API keys), drag-to-pan & zoom, road-hugging **OpenStreetMap/OSRM** polylines, offline route saving, **Follow Route** guidance overlay |
 | **Analytics & Training** | Timeframe filters (`7d`, `30d`, `90d`, `All`), KPI grid, weekday distance bar chart, pace progression line-area chart, sport mix donut chart, 28-day consistency heatmap, auto-detected PRs, weekly training calendar & custom workouts |
 | **Social, Clubs & Challenges** | Follow/unfollow, block/report, create & join clubs, event RSVPs, club announcements & discussions, weekly club leaderboards, challenge progress rings, direct & group chat threads |
 | **Leaderboards, Segments & Badges** | Global / City / Friends rankings, verified running & cycling segments with anti-cheat checks, 13 dynamic achievement badges (5K, 10K, 21K, Marathon, 100/500/1000 km, streaks, pace & climb milestones) |

@@ -11,7 +11,15 @@ import {
   UserProfile,
   WearableDevice,
 } from '@/types/models';
-import { computeSplits, generateSyntheticLoopTrack, totalElevationGain } from '@/utils/geo';
+import { computeSplits, generateSyntheticLoopTrack, hydrateRealTrack, totalElevationGain } from '@/utils/geo';
+import {
+  CRISSY_FIELD_5K,
+  EMBARCADERO_LOOP,
+  GOLDEN_GATE_PARK_LOOP,
+  MARIN_HEADLANDS_LOOP,
+  PACIFICA_COAST_RIDE,
+  PRESIDIO_BIKE_LOOP,
+} from '@/constants/realTracks';
 
 const NOW = Date.now();
 const HOUR = 3600_000;
@@ -75,23 +83,34 @@ function makeActivity(opts: {
   calories?: number;
   flaggedSuspicious?: boolean;
   suspiciousReason?: string;
+  realCoords?: Array<[number, number]>;
 }): Activity {
   const startedAt = NOW - opts.hoursAgo * HOUR;
   const endedAt = startedAt + opts.durationSec * 1000;
   const gps = opts.gpsRecorded !== false;
   const track = gps
-    ? generateSyntheticLoopTrack(
-        opts.centerLat,
-        opts.centerLng,
-        opts.radiusKm,
-        56,
-        opts.baseElev,
-        opts.elevAmp,
-        startedAt,
-        opts.durationSec,
-        Boolean(opts.includeHr),
-        opts.baseHr ?? 150
-      )
+    ? opts.realCoords && opts.realCoords.length > 1
+      ? hydrateRealTrack(
+          opts.realCoords,
+          opts.baseElev,
+          opts.elevAmp,
+          startedAt,
+          opts.durationSec,
+          Boolean(opts.includeHr),
+          opts.baseHr ?? 150
+        )
+      : generateSyntheticLoopTrack(
+          opts.centerLat,
+          opts.centerLng,
+          opts.radiusKm,
+          56,
+          opts.baseElev,
+          opts.elevAmp,
+          startedAt,
+          opts.durationSec,
+          Boolean(opts.includeHr),
+          opts.baseHr ?? 150
+        )
     : [];
   const splits = gps ? computeSplits(track, 1000) : [];
   const elevGain = gps ? totalElevationGain(track) : 0;
@@ -167,6 +186,7 @@ export const SEED_ACTIVITIES: Activity[] = [
     baseElev: 12,
     elevAmp: 22,
     locationLabel: 'San Francisco, CA',
+    realCoords: EMBARCADERO_LOOP,
     includeHr: false,
     likes: ['a1', 'a2', 'a3', 'a4'],
     comments: [
@@ -211,6 +231,7 @@ export const SEED_ACTIVITIES: Activity[] = [
     baseElev: 140,
     elevAmp: 115,
     locationLabel: 'Sausalito, CA',
+    realCoords: MARIN_HEADLANDS_LOOP,
     includeHr: true,
     baseHr: 158,
     heartRateSource: 'Garmin Forerunner 965',
@@ -236,6 +257,7 @@ export const SEED_ACTIVITIES: Activity[] = [
     baseElev: 40,
     elevAmp: 65,
     locationLabel: 'Presidio, SF',
+    realCoords: PRESIDIO_BIKE_LOOP,
     calories: 920,
     likes: ['a1', 'a3'],
     comments: [],
@@ -259,6 +281,7 @@ export const SEED_ACTIVITIES: Activity[] = [
     baseElev: 55,
     elevAmp: 140,
     locationLabel: 'Pacifica, CA',
+    realCoords: PACIFICA_COAST_RIDE,
     includeHr: true,
     baseHr: 162,
     heartRateSource: 'Apple Watch Ultra 2',
@@ -285,6 +308,7 @@ export const SEED_ACTIVITIES: Activity[] = [
     baseElev: 6,
     elevAmp: 8,
     locationLabel: 'Crissy Field, SF',
+    realCoords: CRISSY_FIELD_5K,
     likes: ['a2'],
     comments: [],
   }),
@@ -354,6 +378,7 @@ export const SEED_ACTIVITIES: Activity[] = [
     baseElev: 68,
     elevAmp: 28,
     locationLabel: 'Golden Gate Park, SF',
+    realCoords: GOLDEN_GATE_PARK_LOOP,
     likes: ['me', 'a1'],
     comments: [],
   }),
@@ -492,7 +517,7 @@ export const SEED_ROUTES: RouteItem[] = [
     creatorName: 'Maya Chen',
     creatorHandle: 'mayaruns',
     description: 'Iconic ridge-line loop featuring sweeping Golden Gate vistas, punchy singletrack climbs, and a fast oceanfront descent.',
-    track: generateSyntheticLoopTrack(37.828, -122.499, 2.1, 60, 120, 125, NOW, 4800),
+    track: hydrateRealTrack(MARIN_HEADLANDS_LOOP, 120, 125, NOW, 4800),
     imageKey: 'mountain',
     isSaved: true,
     isFeatured: true,
@@ -514,7 +539,7 @@ export const SEED_ROUTES: RouteItem[] = [
     creatorName: 'Liam O’Connor',
     creatorHandle: 'liamrides',
     description: 'Smooth coastal tarmac hugging dramatic sea cliffs. Expect a crisp tailwind heading south and rolling rollers on the return.',
-    track: generateSyntheticLoopTrack(37.55, -122.48, 5.8, 60, 35, 110, NOW, 5400),
+    track: hydrateRealTrack(PACIFICA_COAST_RIDE, 35, 110, NOW, 5400),
     imageKey: 'coastal',
     isSaved: false,
     isFeatured: true,
@@ -536,7 +561,7 @@ export const SEED_ROUTES: RouteItem[] = [
     creatorName: 'PaceX Editorial',
     creatorHandle: 'pacex',
     description: 'Flat, well-lit waterfront promenade passing the Ferry Building and piers. Ideal for evening tempo runs and negative splits.',
-    track: generateSyntheticLoopTrack(37.7955, -122.3937, 1.5, 54, 6, 12, NOW, 2900),
+    track: hydrateRealTrack(EMBARCADERO_LOOP, 6, 12, NOW, 2900),
     imageKey: 'city',
     isSaved: true,
     isFeatured: true,
@@ -558,7 +583,7 @@ export const SEED_ROUTES: RouteItem[] = [
     creatorName: 'Sofia Lindqvist',
     creatorHandle: 'sofialind',
     description: 'Challenging vertical ascent through redwood canyons opening onto 360-degree summit views above the marine layer.',
-    track: generateSyntheticLoopTrack(37.9235, -122.5965, 1.85, 58, 280, 195, NOW, 8400),
+    track: hydrateRealTrack(PRESIDIO_BIKE_LOOP, 62, 68, NOW, 8400),
     imageKey: 'mountain',
     isSaved: false,
     tags: ['Redwoods', 'Vertical', 'Summit'],
@@ -579,7 +604,7 @@ export const SEED_ROUTES: RouteItem[] = [
     creatorName: 'Liam O’Connor',
     creatorHandle: 'liamrides',
     description: 'Fun connector linking packed dirt trails, eucalyptus groves, and peaceful lakeside straightaways.',
-    track: generateSyntheticLoopTrack(37.7694, -122.4862, 2.7, 56, 62, 48, NOW, 3600),
+    track: hydrateRealTrack(GOLDEN_GATE_PARK_LOOP, 62, 48, NOW, 3600),
     imageKey: 'city',
     isSaved: false,
     tags: ['Gravel', 'Shaded', 'Flowy'],
@@ -808,7 +833,7 @@ export const SEED_SEGMENTS: Segment[] = [
     komTimeSec: 302,
     myBestSec: 388,
     attempts: 14210,
-    track: generateSyntheticLoopTrack(37.804, -122.46, 0.35, 24, 5, 4),
+    track: hydrateRealTrack(CRISSY_FIELD_5K.slice(0, 28), 5, 4, NOW, 390),
     efforts: [
       { rank: 1, name: 'Noah Tanaka', handle: 'noahtrail', timeSec: 302, dateLabel: 'Nov 14', avgSpeedKph: 19.2, verified: true },
       { rank: 2, name: 'Maya Chen', handle: 'mayaruns', timeSec: 331, dateLabel: 'Dec 02', avgSpeedKph: 17.5, verified: true },
@@ -828,7 +853,7 @@ export const SEED_SEGMENTS: Segment[] = [
     komTimeSec: 598,
     myBestSec: 785,
     attempts: 9840,
-    track: generateSyntheticLoopTrack(37.828, -122.499, 0.6, 26, 70, 95),
+    track: hydrateRealTrack(MARIN_HEADLANDS_LOOP.slice(0, 28), 70, 95, NOW, 780),
     efforts: [
       { rank: 1, name: 'Liam O’Connor', handle: 'liamrides', timeSec: 598, dateLabel: 'Dec 18', avgSpeedKph: 18.8, verified: true },
       { rank: 2, name: 'Noah Tanaka', handle: 'noahtrail', timeSec: 642, dateLabel: 'Oct 29', avgSpeedKph: 17.5, verified: true },

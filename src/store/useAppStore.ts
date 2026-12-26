@@ -782,7 +782,7 @@ export const useAppStore = create<AppState>()(
         })),
     }),
     {
-      name: 'pacex-local-store-v1',
+      name: 'pacex-local-store-v2',
       storage: createJSONStorage(() => asyncStateStorage),
       partialize: (state) => ({
         isAuthenticated: state.isAuthenticated,
