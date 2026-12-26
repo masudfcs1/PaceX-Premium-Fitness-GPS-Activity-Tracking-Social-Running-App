@@ -29,28 +29,42 @@ import {
   latLngToWorldPx,
 } from '@/utils/mercator';
 
+function metersPerPixel(lat: number, zoom: number): number {
+  return (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
+}
+
 export function InteractiveRouteMap({
   track,
   secondaryTrack,
+  userLocation,
+  followUser = false,
   height = 240,
+  fill = false,
   routeColor = '#FF5A1F',
   mapStyle = 'standard',
   showControls = false,
   showLiveDot = false,
   interactive = true,
   onChangeMapStyle,
+  onPressLocate,
+  onUserPan,
   borderRadius = 16,
   label,
 }: {
   track: TrackPoint[];
   secondaryTrack?: TrackPoint[];
+  userLocation?: TrackPoint | null;
+  followUser?: boolean;
   height?: number;
+  fill?: boolean;
   routeColor?: string;
   mapStyle?: MapStyleType;
   showControls?: boolean;
   showLiveDot?: boolean;
   interactive?: boolean;
   onChangeMapStyle?: (style: MapStyleType) => void;
+  onPressLocate?: () => void;
+  onUserPan?: () => void;
   borderRadius?: number;
   label?: string;
 }) {
@@ -62,20 +76,31 @@ export function InteractiveRouteMap({
   const [tileErrors, setTileErrors] = useState<Record<string, boolean>>({});
 
   const basePoints = track.length > 0 ? track : secondaryTrack ?? [];
-  const center = useMemo(
-    () => (basePoints.length > 0 ? getTrackCenter(basePoints) : DEFAULT_CENTER),
-    [basePoints]
-  );
 
-  const fitZoom = useMemo(
-    () =>
-      basePoints.length >= 2
-        ? computeFitZoom(basePoints, layout.width, layout.height, 42, 10, 15)
-        : 13,
-    [basePoints, layout.height, layout.width]
-  );
+  // Smart camera center: prioritize live user follow, then route fit, then user location, then default
+  const center = useMemo(() => {
+    if (followUser && userLocation) {
+      return { lat: userLocation.lat, lng: userLocation.lng };
+    }
+    if (basePoints.length > 0) {
+      return getTrackCenter(basePoints);
+    }
+    if (userLocation) {
+      return { lat: userLocation.lat, lng: userLocation.lng };
+    }
+    return DEFAULT_CENTER;
+  }, [basePoints, followUser, userLocation]);
 
-  const zoom = Math.max(10, Math.min(17, fitZoom + zoomOffset));
+  const fitZoom = useMemo(() => {
+    if (followUser && userLocation) return 15;
+    if (basePoints.length >= 2) {
+      return computeFitZoom(basePoints, layout.width, layout.height, 42, 10, 16);
+    }
+    if (userLocation) return 15;
+    return 13;
+  }, [basePoints, followUser, layout.height, layout.width, userLocation]);
+
+  const zoom = Math.max(10, Math.min(18, fitZoom + zoomOffset));
 
   const { tiles, originX, originY } = useMemo(
     () =>
@@ -93,37 +118,48 @@ export function InteractiveRouteMap({
     [center.lat, center.lng, isDark, layout.height, layout.width, mapStyle, pan.x, pan.y, zoom]
   );
 
-  const project = (pts: TrackPoint[]) =>
-    pts.map((p) => {
-      const wp = latLngToWorldPx(p.lat, p.lng, zoom);
-      return { x: wp.x - originX, y: wp.y - originY };
-    });
+  const projectPt = (p: { lat: number; lng: number }) => {
+    const wp = latLngToWorldPx(p.lat, p.lng, zoom);
+    return { x: wp.x - originX, y: wp.y - originY };
+  };
 
-  const xy = useMemo(() => project(track), [track, zoom, originX, originY]);
+  const xy = useMemo(() => track.map(projectPt), [track, zoom, originX, originY]);
   const secXy = useMemo(
-    () => (secondaryTrack ? project(secondaryTrack) : []),
+    () => (secondaryTrack ? secondaryTrack.map(projectPt) : []),
     [secondaryTrack, zoom, originX, originY]
   );
+  const userXy = useMemo(
+    () => (userLocation ? projectPt(userLocation) : null),
+    [userLocation, zoom, originX, originY]
+  );
+  const accuracyRadiusPx = useMemo(() => {
+    if (!userLocation?.accuracy) return 0;
+    const mpp = metersPerPixel(userLocation.lat, zoom);
+    return Math.min(120, Math.max(14, userLocation.accuracy / Math.max(0.1, mpp)));
+  }, [userLocation, zoom]);
 
   const pathD = pointsToSvgPath(xy);
   const secPathD = pointsToSvgPath(secXy);
   const start = xy[0] ?? secXy[0];
-  const end = xy[xy.length - 1] ?? secXy[secXy.length - 1];
+  const end = xy.length > 1 ? xy[xy.length - 1] : secXy.length > 1 ? secXy[secXy.length - 1] : undefined;
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => interactive && showControls,
         onMoveShouldSetPanResponder: (_, g) =>
-          interactive && showControls && (Math.abs(g.dx) > 3 || Math.abs(g.dy) > 3),
+          interactive && showControls && (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4),
         onPanResponderGrant: () => {
           panStart.current = { ...pan };
         },
         onPanResponderMove: (_, g) => {
+          if (Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6) {
+            onUserPan?.();
+          }
           setPan({ x: panStart.current.x + g.dx, y: panStart.current.y + g.dy });
         },
       }),
-    [interactive, pan, showControls]
+    [interactive, onUserPan, pan, showControls]
   );
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -138,7 +174,7 @@ export function InteractiveRouteMap({
       onLayout={onLayout}
       {...(interactive && showControls ? panResponder.panHandlers : {})}
       style={{
-        height,
+        ...(fill ? { flex: 1 } : { height }),
         width: '100%',
         borderRadius,
         overflow: 'hidden',
@@ -148,7 +184,7 @@ export function InteractiveRouteMap({
         position: 'relative',
       }}
     >
-      {/* Real Open-Source Slippy Map Tiles (CARTO / OpenTopoMap / Esri World Imagery) */}
+      {/* Real Open-Source Slippy Map Tiles */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         {tiles.map((t) =>
           tileErrors[t.key] ? null : (
@@ -186,7 +222,7 @@ export function InteractiveRouteMap({
         )}
       </View>
 
-      {/* Subtle vignette for contrast over satellite/terrain */}
+      {/* Subtle contrast overlay */}
       <View
         pointerEvents="none"
         style={[
@@ -204,7 +240,7 @@ export function InteractiveRouteMap({
         ]}
       />
 
-      {/* Exact Geographic SVG Route Overlay */}
+      {/* Geographic Route & Live User GPS Overlay */}
       <Svg
         pointerEvents="none"
         width={layout.width}
@@ -218,7 +254,6 @@ export function InteractiveRouteMap({
           </LinearGradient>
         </Defs>
 
-        {/* Optional Follow Route guide */}
         {secPathD ? (
           <>
             <Path
@@ -242,7 +277,6 @@ export function InteractiveRouteMap({
           </>
         ) : null}
 
-        {/* Active route casing + glow + crisp polyline */}
         {pathD ? (
           <>
             <Path
@@ -282,29 +316,35 @@ export function InteractiveRouteMap({
           </>
         ) : null}
 
-        {/* Finish / Live Marker */}
-        {end ? (
+        {/* Route Finish Marker (when not replaced by live user marker) */}
+        {end && !showLiveDot ? (
           <>
-            <Circle
-              cx={end.x}
-              cy={end.y}
-              r={showLiveDot ? 15 : 10}
-              fill={showLiveDot ? '#38BDF8' : routeColor}
-              opacity={0.34}
-            />
-            <Circle
-              cx={end.x}
-              cy={end.y}
-              r={showLiveDot ? 6.5 : 5.5}
-              fill={showLiveDot ? '#38BDF8' : routeColor}
-              stroke="#FFFFFF"
-              strokeWidth={2.2}
-            />
+            <Circle cx={end.x} cy={end.y} r={10} fill={routeColor} opacity={0.32} />
+            <Circle cx={end.x} cy={end.y} r={5.5} fill={routeColor} stroke="#FFFFFF" strokeWidth={2.2} />
+          </>
+        ) : null}
+
+        {/* Real Live User GPS Blue Dot + Accuracy Ring */}
+        {userXy ? (
+          <>
+            {accuracyRadiusPx > 0 ? (
+              <Circle
+                cx={userXy.x}
+                cy={userXy.y}
+                r={accuracyRadiusPx}
+                fill="#38BDF8"
+                opacity={0.14}
+                stroke="#38BDF8"
+                strokeWidth={1}
+                strokeOpacity={0.45}
+              />
+            ) : null}
+            <Circle cx={userXy.x} cy={userXy.y} r={15} fill="#38BDF8" opacity={0.28} />
+            <Circle cx={userXy.x} cy={userXy.y} r={7.5} fill="#0EA5E9" stroke="#FFFFFF" strokeWidth={2.8} />
           </>
         ) : null}
       </Svg>
 
-      {/* Top Route Label */}
       {label ? (
         <View
           pointerEvents="none"
@@ -327,7 +367,6 @@ export function InteractiveRouteMap({
         </View>
       ) : null}
 
-      {/* Map Controls */}
       {showControls ? (
         <View style={{ position: 'absolute', right: 10, top: 10, gap: 7 }}>
           {onChangeMapStyle ? (
@@ -345,22 +384,26 @@ export function InteractiveRouteMap({
           <Pressable onPress={() => setZoomOffset((z) => Math.min(3, z + 1))} style={controlBtnStyle}>
             <Ionicons name="add" size={19} color="#F5F7FA" />
           </Pressable>
-          <Pressable onPress={() => setZoomOffset((z) => Math.max(-2, z - 1))} style={controlBtnStyle}>
+          <Pressable onPress={() => setZoomOffset((z) => Math.max(-4, z - 1))} style={controlBtnStyle}>
             <Ionicons name="remove" size={19} color="#F5F7FA" />
           </Pressable>
           <Pressable
             onPress={() => {
               setZoomOffset(0);
               setPan({ x: 0, y: 0 });
+              onPressLocate?.();
             }}
             style={controlBtnStyle}
           >
-            <Ionicons name="locate-outline" size={17} color="#B6F500" />
+            <Ionicons
+              name={followUser ? 'locate' : 'locate-outline'}
+              size={18}
+              color={followUser ? '#38BDF8' : userLocation ? '#B6F500' : '#F5F7FA'}
+            />
           </Pressable>
         </View>
       ) : null}
 
-      {/* Open-Source Attribution Pill */}
       <View
         pointerEvents="none"
         style={{

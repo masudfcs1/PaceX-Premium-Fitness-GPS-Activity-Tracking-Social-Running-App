@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   ImageSourcePropType,
@@ -22,7 +22,14 @@ import {
 } from '@/components/ui/Primitives';
 import { InteractiveRouteMap } from '@/components/maps/InteractiveRouteMap';
 import { SPORT_MAP } from '@/constants/sports';
-import { MapStyleType } from '@/types/models';
+import { MapStyleType, TrackPoint } from '@/types/models';
+import {
+  GpsSubscription,
+  checkLocationPermissions,
+  getCurrentGpsPosition,
+  requestLocationPermissions,
+  startGpsWatcher,
+} from '@/services/gps';
 import { formatDistance, formatDuration, formatElevation } from '@/utils/format';
 import { radius, spacing, typography } from '@/theme/tokens';
 
@@ -35,12 +42,60 @@ export default function MapsScreen() {
   const routes = useAppStore((s) => s.routes);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const updatePermissions = useAppStore((s) => s.updatePermissions);
   const toggleSaveRoute = useAppStore((s) => s.toggleSaveRoute);
   const setActiveFollowRouteId = useAppStore((s) => s.setActiveFollowRouteId);
+  const showToast = useAppStore((s) => s.showToast);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'run' | 'cycle' | 'hike' | 'saved'>('all');
   const [selectedRouteId, setSelectedRouteId] = useState<string>(routes[0]?.id ?? '');
+  const [userLocation, setUserLocation] = useState<TrackPoint | null>(null);
+  const [followUser, setFollowUser] = useState(false);
+  const watchRef = useRef<GpsSubscription | null>(null);
+
+  const startLiveUserLocation = async (centerImmediately: boolean) => {
+    const res = await requestLocationPermissions();
+    updatePermissions({
+      locationGranted: res.foreground,
+      backgroundLocationGranted: res.background,
+    });
+    if (!res.foreground) {
+      showToast(res.message ?? 'Enable location permission to view your position', 'warning');
+      return;
+    }
+    if (centerImmediately) setFollowUser(true);
+    const fix = await getCurrentGpsPosition();
+    if (fix.point) setUserLocation(fix.point);
+    if (!watchRef.current) {
+      watchRef.current = await startGpsWatcher(
+        (pt) => setUserLocation(pt),
+        () => {}
+      );
+    }
+  };
+
+  useEffect(() => {
+    let alive = true;
+    checkLocationPermissions().then(async (res) => {
+      if (!alive || !res.foreground) return;
+      const fix = await getCurrentGpsPosition();
+      if (alive && fix.point) setUserLocation(fix.point);
+      if (alive && !watchRef.current) {
+        watchRef.current = await startGpsWatcher(
+          (pt) => {
+            if (alive) setUserLocation(pt);
+          },
+          () => {}
+        );
+      }
+    });
+    return () => {
+      alive = false;
+      watchRef.current?.remove();
+      watchRef.current = null;
+    };
+  }, []);
 
   const filteredRoutes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -117,15 +172,32 @@ export default function MapsScreen() {
         {activeRoute ? (
           <View style={{ gap: 10 }}>
             <InteractiveRouteMap
-              track={activeRoute.track}
+              track={followUser ? [] : activeRoute.track}
+              secondaryTrack={followUser ? activeRoute.track : undefined}
+              userLocation={userLocation}
+              followUser={followUser}
               height={252}
               routeColor={SPORT_MAP[activeRoute.sport].color}
               mapStyle={settings.mapStyle}
               showControls
-              label={`${activeRoute.name} · ${formatDistance(activeRoute.distanceMeters, settings.units, 1)}`}
+              showLiveDot={Boolean(userLocation)}
+              onUserPan={() => setFollowUser(false)}
+              onPressLocate={() => void startLiveUserLocation(true)}
+              label={
+                followUser && userLocation
+                  ? `My Location · ±${Math.round(userLocation.accuracy ?? 0)}m`
+                  : `${activeRoute.name} · ${formatDistance(activeRoute.distanceMeters, settings.units, 1)}`
+              }
               onChangeMapStyle={(st: MapStyleType) => updateSettings({ mapStyle: st })}
             />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              <Chip
+                label={followUser ? 'Following Me' : 'My Location'}
+                icon="locate"
+                selected={followUser}
+                color={colors.info}
+                onPress={() => void startLiveUserLocation(true)}
+              />
               {(
                 [
                   ['standard', 'Streets'],
@@ -137,10 +209,13 @@ export default function MapsScreen() {
                   key={st}
                   label={lbl}
                   selected={settings.mapStyle === st}
-                  onPress={() => updateSettings({ mapStyle: st })}
+                  onPress={() => {
+                    setFollowUser(false);
+                    updateSettings({ mapStyle: st });
+                  }}
                 />
               ))}
-            </View>
+            </ScrollView>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button
                 title="View Details"
@@ -186,7 +261,10 @@ export default function MapsScreen() {
               return (
                 <Pressable
                   key={rt.id}
-                  onPress={() => setSelectedRouteId(rt.id)}
+                  onPress={() => {
+                    setFollowUser(false);
+                    setSelectedRouteId(rt.id);
+                  }}
                   onLongPress={() => router.push(`/route/${rt.id}`)}
                 >
                   <Card

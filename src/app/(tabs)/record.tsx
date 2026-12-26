@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -9,7 +9,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Location from 'expo-location';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useTheme } from '@/theme/ThemeContext';
 import { useAppStore } from '@/store/useAppStore';
@@ -19,13 +18,16 @@ import { InteractiveRouteMap } from '@/components/maps/InteractiveRouteMap';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import { RecordingPulse } from '@/components/animations/Motion';
 import {
+  GpsSubscription,
   checkLocationPermissions,
   classifyGpsAccuracy,
+  getCurrentGpsPosition,
   requestLocationPermissions,
+  shouldAppendTrackPoint,
   startGpsWatcher,
 } from '@/services/gps';
 import { announceVoice, triggerHaptic } from '@/services/audio';
-import { estimateCalories, haversineMeters } from '@/utils/geo';
+import { estimateCalories } from '@/utils/geo';
 import {
   distanceUnitLabel,
   formatDistanceValue,
@@ -62,6 +64,10 @@ export default function RecordScreen() {
   const [maxSpeedMps, setMaxSpeedMps] = useState(draft?.maxSpeedMps ?? 0);
   const [currentSpeedMps, setCurrentSpeedMps] = useState(0);
   const [track, setTrack] = useState<TrackPoint[]>(draft?.track ?? []);
+  const [userLocation, setUserLocation] = useState<TrackPoint | null>(
+    draft?.track?.length ? draft.track[draft.track.length - 1] : null
+  );
+  const [followUser, setFollowUser] = useState(true);
   const [startedAt, setStartedAt] = useState<number>(draft?.startedAt ?? Date.now());
   const [gpsGranted, setGpsGranted] = useState(settings.permissions.locationGranted);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | undefined>(undefined);
@@ -69,15 +75,100 @@ export default function RecordScreen() {
   const [manualDistanceKm, setManualDistanceKm] = useState(0);
   const [autoPaused, setAutoPaused] = useState(false);
 
-  const watchRef = useRef<Location.LocationSubscription | null>(null);
+  // Refs avoid stale closures inside the continuous GPS watcher callback
+  const watchRef = useRef<GpsSubscription | null>(null);
   const lastAnnouncedKm = useRef(0);
+  const statusRef = useRef(status);
+  const trackRef = useRef<TrackPoint[]>(track);
+  const maxSpeedRef = useRef(maxSpeedMps);
+  const autoPauseSettingRef = useRef(settings.autoPause);
+  const voiceRef = useRef(settings.voiceAnnouncements);
+  const usesGpsRef = useRef(SPORT_MAP[selectedSport].usesGps);
+
+  statusRef.current = status;
+  trackRef.current = track;
+  maxSpeedRef.current = maxSpeedMps;
+  autoPauseSettingRef.current = settings.autoPause;
+  voiceRef.current = settings.voiceAnnouncements;
+  usesGpsRef.current = SPORT_MAP[selectedSport].usesGps;
+
   const sportMeta = SPORT_MAP[selectedSport];
   const followRoute = useMemo(
     () => routes.find((r) => r.id === activeFollowRouteId) ?? null,
     [activeFollowRouteId, routes]
   );
 
-  // Check real permission status on mount
+  const handleIncomingPoint = useCallback((pt: TrackPoint, acc: number) => {
+    setGpsAccuracy(acc);
+    setUserLocation(pt);
+    setGpsError(null);
+
+    const speed = pt.speed ?? 0;
+    setCurrentSpeedMps(speed);
+    if (speed > maxSpeedRef.current) {
+      maxSpeedRef.current = speed;
+      setMaxSpeedMps(speed);
+    }
+
+    // Only extend the recorded workout polyline while actively recording
+    if (statusRef.current !== 'recording' || !usesGpsRef.current) {
+      return;
+    }
+
+    if (autoPauseSettingRef.current && speed > 0 && speed < 0.35 && trackRef.current.length > 3) {
+      setAutoPaused(true);
+    } else {
+      setAutoPaused(false);
+    }
+
+    const last = trackRef.current[trackRef.current.length - 1];
+    const check = shouldAppendTrackPoint(last, pt);
+    if (!check.accept) return;
+
+    const nextTrack = [...trackRef.current, pt];
+    trackRef.current = nextTrack;
+    setTrack(nextTrack);
+
+    if (check.segmentMeters > 0) {
+      setDistanceMeters((prev) => {
+        const nextD = prev + check.segmentMeters;
+        const kmMark = Math.floor(nextD / 1000);
+        if (voiceRef.current && kmMark > lastAnnouncedKm.current) {
+          lastAnnouncedKm.current = kmMark;
+          announceVoice(`Kilometer ${kmMark} completed`, true);
+        }
+        return nextD;
+      });
+    }
+
+    if (last && pt.elevation > 0 && last.elevation > 0) {
+      const elevDelta = pt.elevation - last.elevation;
+      if (elevDelta > 0.8 && elevDelta < 80) {
+        setElevGain((g) => g + elevDelta);
+      }
+    }
+  }, []);
+
+  const stopWatcher = useCallback(() => {
+    watchRef.current?.remove();
+    watchRef.current = null;
+  }, []);
+
+  const ensureLiveWatcher = useCallback(async () => {
+    if (watchRef.current) return;
+    setGpsError(null);
+    // Grab an immediate fix so the blue dot snaps to the user right away
+    const initial = await getCurrentGpsPosition();
+    if (initial.point) {
+      handleIncomingPoint(initial.point, initial.point.accuracy ?? 20);
+    }
+    const sub = await startGpsWatcher(handleIncomingPoint, (msg) => {
+      setGpsError(msg);
+    });
+    watchRef.current = sub;
+  }, [handleIncomingPoint]);
+
+  // Check real permission on mount & immediately start showing live blue dot when granted
   useEffect(() => {
     let alive = true;
     checkLocationPermissions().then((res) => {
@@ -87,11 +178,15 @@ export default function RecordScreen() {
         locationGranted: res.foreground,
         backgroundLocationGranted: res.background,
       });
+      if (res.foreground) {
+        void ensureLiveWatcher();
+      }
     });
     return () => {
       alive = false;
+      stopWatcher();
     };
-  }, [updatePermissions]);
+  }, [ensureLiveWatcher, stopWatcher, updatePermissions]);
 
   // Keep screen awake during active recording
   useEffect(() => {
@@ -106,7 +201,7 @@ export default function RecordScreen() {
     };
   }, [settings.keepScreenAwake, status]);
 
-  // Live timer & draft persistence
+  // Live timer
   useEffect(() => {
     if (status !== 'recording') return;
     const interval = setInterval(() => {
@@ -118,7 +213,7 @@ export default function RecordScreen() {
     return () => clearInterval(interval);
   }, [autoPaused, status]);
 
-  // Sync draft so activity is never lost on app interruption
+  // Persist draft so interrupted workouts are never lost
   useEffect(() => {
     if (status === 'idle') return;
     const effectiveDist = sportMeta.usesGps ? distanceMeters : manualDistanceKm * 1000;
@@ -139,60 +234,6 @@ export default function RecordScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsedSec, movingSec, distanceMeters, manualDistanceKm, status, elevGain, track.length]);
 
-  // Cleanup GPS watcher on unmount
-  useEffect(() => {
-    return () => {
-      watchRef.current?.remove();
-      watchRef.current = null;
-    };
-  }, []);
-
-  const stopWatcher = () => {
-    watchRef.current?.remove();
-    watchRef.current = null;
-  };
-
-  const attachRealGps = async () => {
-    setGpsError(null);
-    const sub = await startGpsWatcher(
-      (pt, acc) => {
-        setGpsAccuracy(acc);
-        const speed = pt.speed ?? 0;
-        setCurrentSpeedMps(speed);
-        if (speed > maxSpeedMps) setMaxSpeedMps(speed);
-
-        if (settings.autoPause && sportMeta.usesGps && speed < 0.35 && track.length > 3) {
-          setAutoPaused(true);
-        } else {
-          setAutoPaused(false);
-        }
-
-        setTrack((prev) => {
-          if (prev.length === 0) return [pt];
-          const last = prev[prev.length - 1];
-          const seg = haversineMeters(last.lat, last.lng, pt.lat, pt.lng);
-          if (seg < 2.5 || acc > 65) return prev;
-          setDistanceMeters((d) => {
-            const nextD = d + seg;
-            const kmMark = Math.floor(nextD / 1000);
-            if (settings.voiceAnnouncements && kmMark > lastAnnouncedKm.current) {
-              lastAnnouncedKm.current = kmMark;
-              announceVoice(`Kilometer ${kmMark} completed`, true);
-            }
-            return nextD;
-          });
-          const elevDelta = pt.elevation - last.elevation;
-          if (elevDelta > 0.8) {
-            setElevGain((g) => g + elevDelta);
-          }
-          return [...prev, pt];
-        });
-      },
-      (msg) => setGpsError(msg)
-    );
-    watchRef.current = sub;
-  };
-
   const handleRequestGps = async () => {
     const res = await requestLocationPermissions();
     setGpsGranted(res.foreground);
@@ -201,11 +242,13 @@ export default function RecordScreen() {
       backgroundLocationGranted: res.background,
     });
     if (res.foreground) {
-      showToast('GPS permission granted', 'success');
       setGpsError(null);
+      setFollowUser(true);
+      await ensureLiveWatcher();
+      showToast('Live GPS lock active!', 'success');
     } else {
       setGpsError(res.message ?? 'Location permission unavailable.');
-      showToast('GPS unavailable — indoor timer remains active', 'warning');
+      showToast('Location denied — indoor timer remains active', 'warning');
     }
   };
 
@@ -218,38 +261,50 @@ export default function RecordScreen() {
     setDistanceMeters(0);
     setElevGain(0);
     setMaxSpeedMps(0);
-    setTrack([]);
+    maxSpeedRef.current = 0;
     setManualDistanceKm(0);
+    setAutoPaused(false);
+    setFollowUser(true);
     lastAnnouncedKm.current = 0;
 
-    if (sportMeta.usesGps && gpsGranted) {
-      await attachRealGps();
-    } else if (sportMeta.usesGps && !gpsGranted) {
-      showToast('Starting timer without GPS (enable Location for live map tracking)', 'warning');
-    }
+    // Seed the polyline with the user's current real GPS point if already locked
+    const seedTrack = sportMeta.usesGps && userLocation ? [userLocation] : [];
+    trackRef.current = seedTrack;
+    setTrack(seedTrack);
+
+    statusRef.current = 'recording';
     setStatus('recording');
+
+    if (sportMeta.usesGps) {
+      if (gpsGranted) {
+        await ensureLiveWatcher();
+      } else {
+        await handleRequestGps();
+      }
+    }
     announceVoice(`Started ${sportMeta.label}`, settings.voiceAnnouncements);
   };
 
   const handlePause = () => {
     triggerHaptic('medium');
-    stopWatcher();
+    statusRef.current = 'paused';
     setStatus('paused');
     announceVoice('Workout paused', settings.voiceAnnouncements);
   };
 
   const handleResume = async () => {
     triggerHaptic('medium');
+    statusRef.current = 'recording';
     setStatus('recording');
+    setFollowUser(true);
     if (sportMeta.usesGps && gpsGranted) {
-      await attachRealGps();
+      await ensureLiveWatcher();
     }
     announceVoice('Workout resumed', settings.voiceAnnouncements);
   };
 
   const handleFinish = () => {
     triggerHaptic('success');
-    stopWatcher();
     const effectiveDist = sportMeta.usesGps ? distanceMeters : manualDistanceKm * 1000;
     const cal = estimateCalories(selectedSport, effectiveDist, movingSec, user.weightKg);
     setDraft({
@@ -261,21 +316,23 @@ export default function RecordScreen() {
       elevationGainMeters: Math.round(elevGain),
       calories: cal,
       maxSpeedMps,
-      track,
+      track: trackRef.current,
       paused: true,
       sourceRouteId: activeFollowRouteId ?? undefined,
     });
+    statusRef.current = 'idle';
     setStatus('idle');
     router.push('/activity/create-summary');
   };
 
   const handleDiscard = () => {
-    stopWatcher();
     setDraft(null);
+    statusRef.current = 'idle';
     setStatus('idle');
     setElapsedSec(0);
     setMovingSec(0);
     setDistanceMeters(0);
+    trackRef.current = [];
     setTrack([]);
     setElevGain(0);
     setActiveFollowRouteId(null);
@@ -290,21 +347,32 @@ export default function RecordScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {/* Top Map Section */}
+      {/* Top Interactive Real Map */}
       <View style={{ flex: 1, position: 'relative' }}>
         <InteractiveRouteMap
           track={track}
           secondaryTrack={followRoute?.track}
-          height={Platform.OS === 'web' ? 340 : 420}
+          userLocation={userLocation}
+          followUser={followUser}
+          fill
           borderRadius={0}
           routeColor={sportMeta.color}
           mapStyle={settings.mapStyle}
           showControls
-          showLiveDot={status === 'recording' && track.length > 0}
+          showLiveDot={Boolean(userLocation)}
+          onUserPan={() => setFollowUser(false)}
+          onPressLocate={() => {
+            setFollowUser(true);
+            if (!gpsGranted) {
+              void handleRequestGps();
+            } else {
+              void ensureLiveWatcher();
+            }
+          }}
           onChangeMapStyle={(st: MapStyleType) => updateSettings({ mapStyle: st })}
         />
 
-        {/* Floating Top Status Bar */}
+        {/* Floating Top GPS Status */}
         <View
           style={{
             position: 'absolute',
@@ -331,24 +399,28 @@ export default function RecordScreen() {
             }}
           >
             <RecordingPulse
-              active={status === 'recording'}
+              active={status === 'recording' || Boolean(gpsGranted && !userLocation)}
               size={8}
               color={
                 !sportMeta.usesGps
                   ? colors.info
-                  : gpsGranted
+                  : userLocation
                     ? gpsStatus.level === 'strong'
                       ? '#B6F500'
-                      : '#F59E0B'
-                    : '#EF4444'
+                      : '#38BDF8'
+                    : gpsGranted
+                      ? '#F59E0B'
+                      : '#EF4444'
               }
             />
             <Text style={{ color: '#F5F7FA', fontSize: 12, fontWeight: '700' }}>
               {!sportMeta.usesGps
                 ? 'Indoor Mode'
-                : gpsGranted
-                  ? `${gpsStatus.label}${gpsAccuracy ? ` (±${Math.round(gpsAccuracy)}m)` : ''}`
-                  : 'GPS Permission Off'}
+                : userLocation
+                  ? `${gpsStatus.label} · ±${Math.round(gpsAccuracy ?? 0)}m`
+                  : gpsGranted
+                    ? 'Acquiring GPS...'
+                    : 'GPS Permission Off'}
             </Text>
           </View>
           {followRoute ? (
@@ -378,6 +450,7 @@ export default function RecordScreen() {
       {/* Bottom Live Telemetry Drawer */}
       <View
         style={{
+          marginTop: -24,
           backgroundColor: colors.bgElevated,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
@@ -407,14 +480,23 @@ export default function RecordScreen() {
                 Live GPS tracking unavailable
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-                {gpsError ?? 'Enable location permission to record real GPS points. Timer works independently.'}
+                {gpsError ?? 'Tap Allow to enable real live position & route drawing.'}
               </Text>
             </View>
             <Button title="Allow" size="sm" onPress={handleRequestGps} />
           </Card>
         ) : null}
 
-        {/* Sport Selector (idle only) */}
+        {/* Live coordinates readout when locked */}
+        {sportMeta.usesGps && userLocation && status === 'idle' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <Ionicons name="navigate-circle" size={14} color={colors.info} />
+            <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+              {userLocation.lat.toFixed(5)}, {userLocation.lng.toFixed(5)} · Live location locked
+            </Text>
+          </View>
+        ) : null}
+
         {status === 'idle' ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {SPORTS.map((sp) => {
@@ -448,7 +530,6 @@ export default function RecordScreen() {
           </ScrollView>
         ) : null}
 
-        {/* Primary Live Telemetry */}
         <View style={{ alignItems: 'center', gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Text style={[typography.label, { color: colors.textMuted }]}>
@@ -490,15 +571,10 @@ export default function RecordScreen() {
           />
           <MetricBox
             label={sportMeta.usesGps ? 'ELEV GAIN' : 'CALORIES'}
-            value={
-              sportMeta.usesGps
-                ? formatElevation(elevGain, settings.units)
-                : `${calories}`
-            }
+            value={sportMeta.usesGps ? formatElevation(elevGain, settings.units) : `${calories}`}
           />
         </View>
 
-        {/* Indoor distance stepper */}
         {!sportMeta.usesGps && status !== 'idle' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
             <Button
@@ -519,7 +595,6 @@ export default function RecordScreen() {
           </View>
         ) : null}
 
-        {/* Settings Strip */}
         <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
           <Pressable
             onPress={() => updateSettings({ voiceAnnouncements: !settings.voiceAnnouncements })}
@@ -560,7 +635,6 @@ export default function RecordScreen() {
           </Pressable>
         </View>
 
-        {/* Action Controls */}
         {status === 'idle' ? (
           <Button
             title={`Start ${sportMeta.shortLabel}`}
@@ -590,28 +664,9 @@ export default function RecordScreen() {
           </View>
         ) : (
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button
-              title="Discard"
-              size="md"
-              variant="danger"
-              icon="trash-outline"
-              onPress={handleDiscard}
-            />
-            <Button
-              title="Resume"
-              size="md"
-              style={{ flex: 1 }}
-              icon="play"
-              onPress={handleResume}
-            />
-            <Button
-              title="Finish"
-              size="md"
-              variant="accent"
-              style={{ flex: 1 }}
-              icon="checkmark"
-              onPress={handleFinish}
-            />
+            <Button title="Discard" size="md" variant="danger" icon="trash-outline" onPress={handleDiscard} />
+            <Button title="Resume" size="md" style={{ flex: 1 }} icon="play" onPress={handleResume} />
+            <Button title="Finish" size="md" variant="accent" style={{ flex: 1 }} icon="checkmark" onPress={handleFinish} />
           </View>
         )}
       </View>
@@ -619,15 +674,7 @@ export default function RecordScreen() {
   );
 }
 
-function MetricBox({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: string;
-  accent?: string;
-}) {
+function MetricBox({ label, value, accent }: { label: string; value: string; accent?: string }) {
   const { colors } = useTheme();
   return (
     <View style={{ alignItems: 'center', flex: 1, gap: 3 }}>
