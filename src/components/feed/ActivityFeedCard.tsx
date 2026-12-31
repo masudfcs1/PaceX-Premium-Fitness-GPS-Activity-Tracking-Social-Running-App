@@ -20,7 +20,7 @@ import {
 } from '@/utils/format';
 import { spacing, typography } from '@/theme/tokens';
 
-export function ActivityFeedCard({ activity }: { activity: Activity }) {
+export const ActivityFeedCard = React.memo(function ActivityFeedCard({ activity }: { activity: Activity }) {
   const { colors } = useTheme();
   const user = useAppStore((s) => s.user);
   const units = useAppStore((s) => s.settings.units);
@@ -189,7 +189,7 @@ export function ActivityFeedCard({ activity }: { activity: Activity }) {
       </View>
     </Card>
   );
-}
+});
 
 function StatCol({ label, value }: { label: string; value: string }) {
   const { colors } = useTheme();

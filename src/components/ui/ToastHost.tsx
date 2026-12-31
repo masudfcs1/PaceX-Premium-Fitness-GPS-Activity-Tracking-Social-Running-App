@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '@/store/useAppStore';
@@ -50,29 +51,46 @@ export function ToastHost() {
         zIndex: 999,
       }}
     >
-      <Pressable
-        onPress={clearToast}
-        style={[
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 10,
-            paddingHorizontal: 16,
-            paddingVertical: 12,
-            borderRadius: radius.pill,
-            backgroundColor: isDark ? '#1A1E28' : '#11151D',
-            borderWidth: 1,
-            borderColor: `${toneColor}66`,
-            maxWidth: 420,
-          },
-          shadowCard(true),
-        ]}
+      <Animated.View
+        key={toast.text}
+        entering={FadeInUp.springify().damping(18).stiffness(260)}
+        exiting={FadeOutUp.duration(180)}
       >
-        <Ionicons name={icon} size={18} color={toneColor} />
-        <Text style={{ color: '#F5F7FA', fontSize: 13, fontWeight: '600' }} numberOfLines={2}>
-          {toast.text}
-        </Text>
-      </Pressable>
+        <Pressable
+          onPress={clearToast}
+          style={[
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              borderRadius: radius.pill,
+              backgroundColor: isDark ? 'rgba(20, 24, 34, 0.96)' : 'rgba(13, 17, 25, 0.95)',
+              borderWidth: 1,
+              borderColor: `${toneColor}66`,
+              maxWidth: 420,
+            },
+            shadowCard(true),
+          ]}
+        >
+          <View
+            style={{
+              width: 26,
+              height: 26,
+              borderRadius: 13,
+              backgroundColor: `${toneColor}24`,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name={icon} size={16} color={toneColor} />
+          </View>
+          <Text style={{ color: '#F7F8FA', fontSize: 13, fontWeight: '600', paddingRight: 4 }} numberOfLines={2}>
+            {toast.text}
+          </Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }

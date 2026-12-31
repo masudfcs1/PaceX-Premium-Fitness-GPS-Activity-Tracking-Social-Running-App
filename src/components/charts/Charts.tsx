@@ -131,9 +131,13 @@ export function LineAreaChart({
     y: height - padY - ((v - minVal) / range) * (height - padY * 2),
   }));
 
-  const linePath = coords
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(' ');
+  // Smooth cubic Bezier path for premium editorial chart curves
+  const linePath = coords.reduce((acc, pt, i) => {
+    if (i === 0) return `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
+    const prev = coords[i - 1];
+    const cpX = ((prev.x + pt.x) / 2).toFixed(1);
+    return `${acc} C ${cpX} ${prev.y.toFixed(1)}, ${cpX} ${pt.y.toFixed(1)}, ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
+  }, '');
   const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${height - padY} L ${coords[0].x.toFixed(1)} ${height - padY} Z`;
 
   return (

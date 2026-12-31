@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/theme/ThemeContext';
 import { useAppStore } from '@/store/useAppStore';
 import { PaceXWordmark } from '@/components/animations/PaceXLogo';
+import { FadeInSlide, ScalePressable } from '@/components/animations/Motion';
 import {
   Avatar,
   Badge,
@@ -162,59 +163,76 @@ export default function HomeScreen() {
         }
       >
         {/* Weekly Summary Hero Card */}
-        <LinearGradient
-          colors={isDark ? ['#191D28', '#11141C'] : ['#FFFFFF', '#F0F3F8']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            borderRadius: radius.xl,
-            padding: spacing.xl,
-            borderWidth: 1,
-            borderColor: isDark ? 'rgba(255,90,31,0.22)' : colors.border,
-            gap: 16,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[typography.label, { color: colors.primary }]}>THIS WEEK · {user.name.split(' ')[0]}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <Text style={{ color: colors.text, fontSize: 38, fontWeight: '900', letterSpacing: -1.4 }}>
-                  {formatDistanceValue(weeklyStats.distanceMeters, settings.units, 1)}
-                </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 16, fontWeight: '700' }}>
-                  {distanceUnitLabel(settings.units)}
-                </Text>
-              </View>
-              <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                Goal: {settings.units === 'imperial' ? `${(user.weeklyTargetKm * 0.621371).toFixed(0)} mi` : `${user.weeklyTargetKm} km`} · {weeklyStats.count} activities
-              </Text>
-            </View>
-            <ProgressRing
-              progress={weeklyProgress}
-              size={84}
-              strokeWidth={9}
-              color={weeklyProgress >= 1 ? colors.accent : colors.primary}
-            >
-              <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>
-                {Math.min(999, Math.round(weeklyProgress * 100))}%
-              </Text>
-            </ProgressRing>
-          </View>
-
-          <View
+        <FadeInSlide delay={40}>
+          <LinearGradient
+            colors={isDark ? ['#191E2C', '#10131C'] : ['#FFFFFF', '#EEF2F8']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
             style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              paddingTop: 12,
-              borderTopWidth: 1,
-              borderTopColor: colors.border,
+              borderRadius: radius.xl,
+              padding: spacing.xl,
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(255, 90, 31, 0.28)' : colors.border,
+              gap: 16,
+              overflow: 'hidden',
+              position: 'relative',
             }}
           >
-            <MiniHeroStat icon="time-outline" label="Time" value={formatDuration(weeklyStats.durationSec, true)} />
-            <MiniHeroStat icon="flame-outline" label="Calories" value={`${weeklyStats.calories}`} />
-            <MiniHeroStat icon="trending-up-outline" label="Elevation" value={formatElevation(weeklyStats.elevationMeters, settings.units)} />
-          </View>
-        </LinearGradient>
+            {/* Subtle ambient glow orb */}
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: -42,
+                right: -32,
+                width: 140,
+                height: 140,
+                borderRadius: 70,
+                backgroundColor: isDark ? 'rgba(255, 90, 31, 0.14)' : 'rgba(255, 90, 31, 0.08)',
+              }}
+            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[typography.label, { color: colors.primary }]}>THIS WEEK · {user.name.split(' ')[0]}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                  <Text style={{ color: colors.text, fontSize: 40, fontWeight: '900', letterSpacing: -1.5, fontVariant: ['tabular-nums'] }}>
+                    {formatDistanceValue(weeklyStats.distanceMeters, settings.units, 1)}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 16, fontWeight: '700' }}>
+                    {distanceUnitLabel(settings.units)}
+                  </Text>
+                </View>
+                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                  Goal: {settings.units === 'imperial' ? `${(user.weeklyTargetKm * 0.621371).toFixed(0)} mi` : `${user.weeklyTargetKm} km`} · {weeklyStats.count} activities
+                </Text>
+              </View>
+              <ProgressRing
+                progress={weeklyProgress}
+                size={86}
+                strokeWidth={9}
+                color={weeklyProgress >= 1 ? colors.accent : colors.primary}
+              >
+                <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
+                  {Math.min(999, Math.round(weeklyProgress * 100))}%
+                </Text>
+              </ProgressRing>
+            </View>
+
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderTopColor: colors.border,
+              }}
+            >
+              <MiniHeroStat icon="time-outline" label="Time" value={formatDuration(weeklyStats.durationSec, true)} />
+              <MiniHeroStat icon="flame-outline" label="Calories" value={`${weeklyStats.calories}`} />
+              <MiniHeroStat icon="trending-up-outline" label="Elevation" value={formatElevation(weeklyStats.elevationMeters, settings.units)} />
+            </View>
+          </LinearGradient>
+        </FadeInSlide>
 
         {/* Quick Modules */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
@@ -391,8 +409,10 @@ function IconBtn({
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable
+    <ScalePressable
       onPress={onPress}
+      haptic="light"
+      scaleTo={0.9}
       style={{
         width: 40,
         height: 40,
@@ -423,7 +443,7 @@ function IconBtn({
           <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>{badge}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -461,8 +481,10 @@ function QuickTile({
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable
+    <ScalePressable
       onPress={onPress}
+      haptic="light"
+      scaleTo={0.94}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -470,13 +492,25 @@ function QuickTile({
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+        paddingLeft: 8,
+        paddingRight: 14,
+        paddingVertical: 7,
         borderRadius: radius.pill,
       }}
     >
-      <Ionicons name={icon} size={16} color={color} />
+      <View
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: 13,
+          backgroundColor: `${color}22`,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Ionicons name={icon} size={14} color={color} />
+      </View>
       <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{label}</Text>
-    </Pressable>
+    </ScalePressable>
   );
 }

@@ -1,11 +1,11 @@
 import React from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/theme/ThemeContext';
-import { shadowCard } from '@/theme/tokens';
-import { triggerHaptic } from '@/services/audio';
+import { shadowCard, shadowGlow } from '@/theme/tokens';
+import { ScalePressable } from '@/components/animations/Motion';
 import { useAppStore } from '@/store/useAppStore';
 
 interface MinimalTabBarProps {
@@ -77,7 +77,6 @@ export function CustomTabBar({ state, emitter, navigateToTab }: MinimalTabBarPro
           };
 
           const onPress = () => {
-            triggerHaptic(route.name === 'record' ? 'medium' : 'light');
             const event = emitter.emit({
               type: 'tabPress',
               target: route.key,
@@ -90,57 +89,65 @@ export function CustomTabBar({ state, emitter, navigateToTab }: MinimalTabBarPro
 
           if (route.name === 'record') {
             return (
-              <Pressable
+              <ScalePressable
                 key={route.key}
                 onPress={onPress}
-                style={({ pressed }) => ({
-                  marginTop: -24,
+                haptic="medium"
+                scaleTo={0.9}
+                style={{
+                  marginTop: -26,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transform: [{ scale: pressed ? 0.92 : 1 }],
-                })}
+                }}
               >
                 <LinearGradient
-                  colors={isRecording ? ['#B6F500', '#7FC900'] : ['#FF7A3D', '#FF4500']}
+                  colors={isRecording ? ['#C4FF14', '#8AD400'] : ['#FF7A3D', '#FF4200']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={[
                     {
-                      width: 60,
-                      height: 60,
-                      borderRadius: 30,
+                      width: 62,
+                      height: 62,
+                      borderRadius: 31,
                       alignItems: 'center',
                       justifyContent: 'center',
                       borderWidth: 4,
                       borderColor: colors.bg,
                     },
-                    shadowCard(true),
+                    shadowGlow(isRecording ? '#B6F500' : '#FF5A1F', 14),
                   ]}
                 >
                   <Ionicons
                     name={isRecording ? 'pause' : 'disc-outline'}
                     size={28}
-                    color={isRecording ? '#090A0D' : '#FFFFFF'}
+                    color={isRecording ? '#07080B' : '#FFFFFF'}
                   />
                 </LinearGradient>
                 <Text
                   style={{
-                    color: isFocused ? colors.primary : colors.textMuted,
+                    color: isRecording
+                      ? colors.accent
+                      : isFocused
+                        ? colors.primary
+                        : colors.textMuted,
                     fontSize: 10,
-                    fontWeight: '700',
+                    fontWeight: '800',
                     marginTop: 2,
+                    letterSpacing: 0.2,
                   }}
                 >
                   {isRecording ? 'Live' : 'Record'}
                 </Text>
-              </Pressable>
+              </ScalePressable>
             );
           }
 
           return (
-            <Pressable
+            <ScalePressable
               key={route.key}
               onPress={onPress}
+              haptic="light"
+              scaleTo={0.92}
               style={{
                 flex: 1,
                 alignItems: 'center',
@@ -151,7 +158,7 @@ export function CustomTabBar({ state, emitter, navigateToTab }: MinimalTabBarPro
             >
               <View
                 style={{
-                  width: 36,
+                  width: 40,
                   height: 28,
                   borderRadius: 14,
                   backgroundColor: isFocused ? colors.primarySoft : 'transparent',
@@ -169,12 +176,12 @@ export function CustomTabBar({ state, emitter, navigateToTab }: MinimalTabBarPro
                 style={{
                   color: isFocused ? colors.primary : colors.textMuted,
                   fontSize: 10,
-                  fontWeight: isFocused ? '700' : '600',
+                  fontWeight: isFocused ? '800' : '600',
                 }}
               >
                 {cfg.label}
               </Text>
-            </Pressable>
+            </ScalePressable>
           );
         })}
       </View>

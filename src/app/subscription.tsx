@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { useAppStore } from '@/store/useAppStore';
 import { Badge, Button, Card, Chip, ScreenHeader } from '@/components/ui/Primitives';
+import { FadeInSlide } from '@/components/animations/Motion';
 
 const PRO_FEATURES = [
   'Advanced pace, load & VO₂ trend analytics',
@@ -29,20 +30,30 @@ export default function SubscriptionScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
       <ScreenHeader title="PaceX Pro" subtitle="Local subscription entitlement preview" />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 44, gap: 16 }}>
-        <LinearGradient
-          colors={['#FF5A1F', '#B62F00']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ borderRadius: 24, padding: 22, gap: 10 }}
-        >
-          <Badge label="14-DAY FREE TRIAL" color="#B6F500" soft={false} />
-          <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '900', letterSpacing: -0.8 }}>
-            Train like an elite athlete.
-          </Text>
-          <Text style={{ color: 'rgba(255,255,255,0.88)', fontSize: 14, lineHeight: 20 }}>
-            Unlock deep performance analytics, structured training plans, and pro segment breakdowns.
-          </Text>
-        </LinearGradient>
+        <FadeInSlide>
+          <LinearGradient
+            colors={['#FF6E30', '#CC3300', '#1A0D0A']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{
+              borderRadius: 24,
+              padding: 24,
+              gap: 12,
+              borderWidth: 1,
+              borderColor: 'rgba(255, 110, 48, 0.45)',
+            }}
+          >
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Badge label="14-DAY FREE TRIAL" color="#B6F500" soft={false} />
+            </View>
+            <Text style={{ color: '#FFFFFF', fontSize: 30, lineHeight: 35, fontWeight: '900', letterSpacing: -0.9 }}>
+              Train like an elite athlete.
+            </Text>
+            <Text style={{ color: 'rgba(255,255,255,0.88)', fontSize: 14, lineHeight: 20 }}>
+              Unlock deep performance analytics, structured training plans, and pro segment breakdowns.
+            </Text>
+          </LinearGradient>
+        </FadeInSlide>
 
         <Card style={{ gap: 12 }}>
           <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>

@@ -8,10 +8,12 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { useAppStore } from '@/store/useAppStore';
+import { ScalePressable } from '@/components/animations/Motion';
 import {
   Avatar,
   Badge,
@@ -57,9 +59,13 @@ export default function ProfileScreen() {
       contentContainerStyle={{ paddingBottom: 120 }}
     >
       {/* Cover Banner */}
-      <View style={{ height: 158 + insets.top * 0.4, position: 'relative' }}>
+      <View style={{ height: 168 + insets.top * 0.4, position: 'relative' }}>
         <Image source={COVER_IMG} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-        <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(9,10,13,0.42)' }} />
+        <LinearGradient
+          colors={['rgba(7,8,11,0.38)', 'rgba(7,8,11,0.18)', colors.bg]}
+          locations={[0, 0.55, 1]}
+          style={{ position: 'absolute', inset: 0 }}
+        />
         <View
           style={{
             position: 'absolute',
@@ -69,19 +75,23 @@ export default function ProfileScreen() {
             gap: 8,
           }}
         >
-          <Pressable
+          <ScalePressable
             onPress={() => router.push('/settings')}
+            haptic="light"
+            scaleTo={0.9}
             style={{
               width: 40,
               height: 40,
               borderRadius: 20,
               backgroundColor: 'rgba(9,10,13,0.68)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.16)',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
             <Ionicons name="settings-outline" size={20} color="#FFFFFF" />
-          </Pressable>
+          </ScalePressable>
         </View>
       </View>
 
@@ -335,14 +345,16 @@ function ShortcutCard({
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable onPress={onPress} style={{ width: '48.4%' }}>
+    <ScalePressable onPress={onPress} haptic="light" scaleTo={0.96} style={{ width: '48.4%' }}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }}>
         <View
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 12,
+            width: 40,
+            height: 40,
+            borderRadius: 13,
             backgroundColor: `${color}22`,
+            borderWidth: 1,
+            borderColor: `${color}33`,
             alignItems: 'center',
             justifyContent: 'center',
           }}
@@ -354,6 +366,6 @@ function ShortcutCard({
           <Text style={{ color: colors.textMuted, fontSize: 11 }}>{sub}</Text>
         </View>
       </Card>
-    </Pressable>
+    </ScalePressable>
   );
 }

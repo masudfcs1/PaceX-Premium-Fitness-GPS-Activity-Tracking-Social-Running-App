@@ -131,17 +131,33 @@ export const typography = {
 export const shadowCard = (isDark: boolean) =>
   Platform.select({
     ios: {
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: isDark ? 8 : 4 },
-      shadowOpacity: isDark ? 0.35 : 0.06,
-      shadowRadius: isDark ? 16 : 12,
+      shadowColor: isDark ? '#000000' : '#0F172A',
+      shadowOffset: { width: 0, height: isDark ? 10 : 6 },
+      shadowOpacity: isDark ? 0.42 : 0.07,
+      shadowRadius: isDark ? 20 : 14,
     },
     android: {
-      elevation: isDark ? 6 : 2,
+      elevation: isDark ? 7 : 3,
     },
     default: {
       boxShadow: isDark
-        ? '0 8px 24px rgba(0, 0, 0, 0.38)'
-        : '0 4px 16px rgba(13, 17, 23, 0.06)',
+        ? '0 10px 28px rgba(0, 0, 0, 0.44)'
+        : '0 6px 20px rgba(15, 23, 42, 0.07)',
+    },
+  });
+
+export const shadowGlow = (color: string, radiusPx = 16) =>
+  Platform.select({
+    ios: {
+      shadowColor: color,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.36,
+      shadowRadius: radiusPx,
+    },
+    android: {
+      elevation: 8,
+    },
+    default: {
+      boxShadow: `0 6px ${radiusPx * 1.4}px ${color}44`,
     },
   });

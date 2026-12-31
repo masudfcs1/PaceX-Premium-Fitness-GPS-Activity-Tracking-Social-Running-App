@@ -12,15 +12,15 @@
 [![React Native](https://img.shields.io/badge/React%20Native-0.88-FF5A1F?style=for-the-badge&logo=react&logoColor=white)](https://reactnative.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Offline First](https://img.shields.io/badge/Storage-Local--First-B6F500?style=for-the-badge&labelColor=090A0D)](src/store/useAppStore.ts)
-[![Expo Doctor](https://img.shields.io/badge/Expo%20Doctor-20%2F20%20Passed-22C55E?style=for-the-badge&labelColor=090A0D)](app.json)
+[![Expo Doctor](https://img.shields.io/badge/Expo%20Doctor-18%2F18%20Passed-22C55E?style=for-the-badge&labelColor=090A0D)](app.json)
 
 </div>
 
 ---
 
-## 🎬 Launch Film (Pro Promo Reel)
+## 🎬 Launch Film (Pro Promo Commercial — v1.1)
 
-> Auto-playing animated commercial showcase featuring real rendered **PaceX** screens.  
+> Full-feature 720p HD H.264 commercial showcase featuring all upgraded **PaceX v1.1** screens, Reanimated UI, Bezier analytics, multi-layer GPS maps, clubs, challenges & Pro.  
 > 🎥 **[Watch / Download Full HD 720p MP4 Commercial →](docs/media/pacex-promo.mp4)**
 
 <div align="center">

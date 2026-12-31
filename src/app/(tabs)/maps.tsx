@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
@@ -281,12 +282,9 @@ export default function MapsScreen() {
                           style={{ width: '100%', height: '100%' }}
                           resizeMode="cover"
                         />
-                        <View
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            backgroundColor: 'rgba(9,10,13,0.28)',
-                          }}
+                        <LinearGradient
+                          colors={['rgba(7,8,11,0.42)', 'rgba(7,8,11,0.08)', 'rgba(7,8,11,0.62)']}
+                          style={{ position: 'absolute', inset: 0 }}
                         />
                         <View style={{ position: 'absolute', left: 12, top: 12, flexDirection: 'row', gap: 6 }}>
                           <Badge label={rt.difficulty.toUpperCase()} color={getDiffColor(rt.difficulty)} soft={false} />

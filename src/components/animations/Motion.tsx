@@ -1,7 +1,94 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, Text, TextStyle, View } from 'react-native';
+import {
+  Animated as RNAnimated,
+  Pressable,
+  StyleProp,
+  Text,
+  TextStyle,
+  View,
+  ViewStyle,
+} from 'react-native';
+import Animated, {
+  Easing,
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { triggerHaptic } from '@/services/audio';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export function ScalePressable({
+  children,
+  onPress,
+  onLongPress,
+  disabled,
+  scaleTo = 0.965,
+  haptic,
+  style,
+  hitSlop,
+}: {
+  children: React.ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  disabled?: boolean;
+  scaleTo?: number;
+  haptic?: 'light' | 'medium' | 'heavy' | 'success';
+  style?: StyleProp<ViewStyle>;
+  hitSlop?: number;
+}) {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <AnimatedPressable
+      disabled={disabled}
+      hitSlop={hitSlop}
+      onPressIn={() => {
+        scale.value = withSpring(scaleTo, { damping: 18, stiffness: 380, mass: 0.6 });
+      }}
+      onPressOut={() => {
+        scale.value = withSpring(1, { damping: 14, stiffness: 280, mass: 0.7 });
+      }}
+      onPress={() => {
+        if (disabled) return;
+        if (haptic) triggerHaptic(haptic);
+        onPress?.();
+      }}
+      onLongPress={onLongPress}
+      style={[animatedStyle, style]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+export function FadeInSlide({
+  children,
+  delay = 0,
+  style,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(delay).duration(380).springify().damping(20).stiffness(180)}
+      style={style}
+    >
+      {children}
+    </Animated.View>
+  );
+}
 
 export function RecordingPulse({
   active,
@@ -12,36 +99,41 @@ export function RecordingPulse({
   color?: string;
   size?: number;
 }) {
-  const pulse = useRef(new Animated.Value(0)).current;
+  const progress = useSharedValue(0);
 
   useEffect(() => {
     if (!active) {
-      pulse.stopAnimation();
-      pulse.setValue(0);
+      progress.value = withTiming(0, { duration: 200 });
       return;
     }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 950, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 950, useNativeDriver: true }),
-      ])
+    progress.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 920, easing: Easing.out(Easing.cubic) }),
+        withTiming(0, { duration: 920, easing: Easing.in(Easing.cubic) })
+      ),
+      -1,
+      false
     );
-    loop.start();
-    return () => loop.stop();
-  }, [active, pulse]);
+  }, [active, progress]);
+
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: 0.48 - progress.value * 0.42,
+    transform: [{ scale: 0.72 + progress.value * 0.78 }],
+  }));
 
   return (
     <View style={{ width: size * 2, height: size * 2, alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View
-        style={{
-          position: 'absolute',
-          width: size * 1.9,
-          height: size * 1.9,
-          borderRadius: size,
-          backgroundColor: color,
-          opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.42, 0.05] }),
-          transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.25] }) }],
-        }}
+        style={[
+          {
+            position: 'absolute',
+            width: size * 1.9,
+            height: size * 1.9,
+            borderRadius: size,
+            backgroundColor: color,
+          },
+          haloStyle,
+        ]}
       />
       <View
         style={{
@@ -68,14 +160,18 @@ export function LikeHeartButton({
   activeColor?: string;
   textColor: string;
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useSharedValue(1);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   const handlePress = () => {
     triggerHaptic(liked ? 'light' : 'medium');
-    Animated.sequence([
-      Animated.spring(scale, { toValue: 1.32, friction: 4, tension: 200, useNativeDriver: true }),
-      Animated.spring(scale, { toValue: 1, friction: 5, tension: 140, useNativeDriver: true }),
-    ]).start();
+    scale.value = withSequence(
+      withSpring(1.36, { damping: 10, stiffness: 360 }),
+      withSpring(1, { damping: 12, stiffness: 220 })
+    );
     onPress();
   };
 
@@ -85,14 +181,21 @@ export function LikeHeartButton({
       hitSlop={8}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
     >
-      <Animated.View style={{ transform: [{ scale }] }}>
+      <Animated.View style={iconStyle}>
         <Ionicons
           name={liked ? 'flame' : 'flame-outline'}
           size={20}
           color={liked ? activeColor : textColor}
         />
       </Animated.View>
-      <Text style={{ color: liked ? activeColor : textColor, fontSize: 13, fontWeight: '700' }}>
+      <Text
+        style={{
+          color: liked ? activeColor : textColor,
+          fontSize: 13,
+          fontWeight: '700',
+          fontVariant: ['tabular-nums'],
+        }}
+      >
         {count}
       </Text>
     </Pressable>
@@ -143,12 +246,12 @@ export function AnimatedCounter({
 }
 
 export function ConfettiBurst({ active }: { active: boolean }) {
-  const anim = useRef(new Animated.Value(0)).current;
+  const anim = useRef(new RNAnimated.Value(0)).current;
   const particles = React.useMemo(
     () =>
-      Array.from({ length: 18 }).map((_, i) => ({
-        angle: (i / 18) * Math.PI * 2,
-        dist: 60 + (i % 4) * 28,
+      Array.from({ length: 20 }).map((_, i) => ({
+        angle: (i / 20) * Math.PI * 2,
+        dist: 64 + (i % 4) * 28,
         color: ['#FF5A1F', '#B6F500', '#38BDF8', '#F59E0B', '#A855F7'][i % 5],
         size: 6 + (i % 3) * 2,
       })),
@@ -158,7 +261,7 @@ export function ConfettiBurst({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active) return;
     anim.setValue(0);
-    Animated.timing(anim, {
+    RNAnimated.timing(anim, {
       toValue: 1,
       duration: 950,
       useNativeDriver: true,
@@ -180,7 +283,7 @@ export function ConfettiBurst({ active }: { active: boolean }) {
       }}
     >
       {particles.map((p, idx) => (
-        <Animated.View
+        <RNAnimated.View
           key={idx}
           style={{
             position: 'absolute',
@@ -202,7 +305,7 @@ export function ConfettiBurst({ active }: { active: boolean }) {
                   outputRange: [0, Math.sin(p.angle) * p.dist + 40],
                 }),
               },
-              { scale: anim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.4, 1.2, 0.7] }) },
+              { scale: anim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.4, 1.25, 0.7] }) },
             ],
           }}
         />

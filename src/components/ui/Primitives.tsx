@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,23 +11,35 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useTheme } from '@/theme/ThemeContext';
-import { radius, shadowCard, spacing, typography } from '@/theme/tokens';
+import { radius, shadowCard, shadowGlow, spacing, typography } from '@/theme/tokens';
 import { getInitials } from '@/utils/format';
 import { triggerHaptic } from '@/services/audio';
+import { ScalePressable } from '@/components/animations/Motion';
 
 export function Card({
   children,
   style,
   padded = true,
   elevated = false,
+  glowColor,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
   elevated?: boolean;
+  glowColor?: string;
 }) {
   const { colors, isDark } = useTheme();
   return (
@@ -37,10 +49,10 @@ export function Card({
           backgroundColor: elevated ? colors.surfaceHighlight : colors.surface,
           borderRadius: radius.lg,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: glowColor ? `${glowColor}44` : colors.border,
           padding: padded ? spacing.lg : 0,
         },
-        shadowCard(isDark),
+        glowColor ? shadowGlow(glowColor, 14) : shadowCard(isDark),
         style,
       ]}
     >
@@ -71,64 +83,95 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
+  const isGradient = variant === 'primary' || variant === 'accent';
+  const gradientColors: [string, string] =
+    variant === 'accent' ? ['#C4FF14', '#9AE000'] : ['#FF7133', '#FF4500'];
+
   const bg =
-    variant === 'primary'
-      ? colors.primary
-      : variant === 'accent'
-        ? colors.accent
-        : variant === 'danger'
-          ? colors.danger
-          : variant === 'secondary'
-            ? colors.surfaceMuted
-            : 'transparent';
+    variant === 'danger'
+      ? colors.danger
+      : variant === 'secondary'
+        ? colors.surfaceMuted
+        : 'transparent';
   const fg =
     variant === 'accent'
-      ? '#090A0D'
+      ? '#07080B'
       : variant === 'primary' || variant === 'danger'
         ? '#FFFFFF'
         : colors.text;
-  const padV = size === 'sm' ? 8 : size === 'lg' ? 15 : 12;
-  const padH = size === 'sm' ? 12 : size === 'lg' ? 22 : 16;
+  const padV = size === 'sm' ? 9 : size === 'lg' ? 16 : 12;
+  const padH = size === 'sm' ? 13 : size === 'lg' ? 24 : 18;
   const fontSize = size === 'sm' ? 13 : size === 'lg' ? 16 : 15;
 
+  const innerContent = loading ? (
+    <ActivityIndicator size="small" color={fg} />
+  ) : (
+    <>
+      {icon ? <Ionicons name={icon} size={fontSize + 2} color={fg} /> : null}
+      <Text style={{ color: fg, fontSize, fontWeight: '700', letterSpacing: -0.2 }}>
+        {title}
+      </Text>
+    </>
+  );
+
   return (
-    <Pressable
+    <ScalePressable
       onPress={() => {
         if (disabled || loading) return;
-        triggerHaptic('light');
         onPress();
       }}
+      haptic="light"
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      scaleTo={0.96}
+      style={[
         {
-          backgroundColor: bg,
-          paddingVertical: padV,
-          paddingHorizontal: padH,
           borderRadius: radius.pill,
-          borderWidth: variant === 'ghost' ? 1 : 0,
-          borderColor: colors.borderStrong,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          opacity: disabled ? 0.45 : pressed ? 0.86 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          opacity: disabled ? 0.45 : 1,
           width: fullWidth ? '100%' : undefined,
         },
+        !disabled && variant === 'primary' ? shadowGlow(colors.primary, 12) : undefined,
+        !disabled && variant === 'accent' ? shadowGlow(colors.accent, 12) : undefined,
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={fg} />
+      {isGradient ? (
+        <LinearGradient
+          colors={gradientColors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{
+            paddingVertical: padV,
+            paddingHorizontal: padH,
+            borderRadius: radius.pill,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            width: fullWidth ? '100%' : undefined,
+          }}
+        >
+          {innerContent}
+        </LinearGradient>
       ) : (
-        <>
-          {icon ? <Ionicons name={icon} size={fontSize + 2} color={fg} /> : null}
-          <Text style={{ color: fg, fontSize, fontWeight: '700', letterSpacing: -0.2 }}>
-            {title}
-          </Text>
-        </>
+        <View
+          style={{
+            backgroundColor: bg,
+            paddingVertical: padV,
+            paddingHorizontal: padH,
+            borderRadius: radius.pill,
+            borderWidth: variant === 'ghost' || variant === 'secondary' ? 1 : 0,
+            borderColor: variant === 'ghost' ? colors.borderStrong : colors.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            width: fullWidth ? '100%' : undefined,
+          }}
+        >
+          {innerContent}
+        </View>
       )}
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -154,16 +197,18 @@ export function Badge({
         paddingHorizontal: 9,
         paddingVertical: 4,
         borderRadius: radius.pill,
-        backgroundColor: soft ? `${c}22` : c,
+        backgroundColor: soft ? `${c}20` : c,
+        borderWidth: soft ? 1 : 0,
+        borderColor: soft ? `${c}36` : 'transparent',
       }}
     >
-      {icon ? <Ionicons name={icon} size={12} color={soft ? c : '#090A0D'} /> : null}
+      {icon ? <Ionicons name={icon} size={12} color={soft ? c : '#07080B'} /> : null}
       <Text
         style={{
-          color: soft ? c : '#090A0D',
+          color: soft ? c : '#07080B',
           fontSize: 11,
           fontWeight: '700',
-          letterSpacing: 0.3,
+          letterSpacing: 0.35,
         }}
       >
         {label}
@@ -188,23 +233,24 @@ export function Chip({
   const { colors } = useTheme();
   const activeColor = color ?? colors.primary;
   return (
-    <Pressable
-      onPress={() => {
-        triggerHaptic('light');
-        onPress();
-      }}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: radius.pill,
-        backgroundColor: selected ? activeColor : colors.surfaceMuted,
-        borderWidth: 1,
-        borderColor: selected ? activeColor : colors.border,
-        opacity: pressed ? 0.84 : 1,
-      })}
+    <ScalePressable
+      onPress={onPress}
+      haptic="light"
+      scaleTo={0.95}
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 14,
+          paddingVertical: 8,
+          borderRadius: radius.pill,
+          backgroundColor: selected ? activeColor : colors.surfaceMuted,
+          borderWidth: 1,
+          borderColor: selected ? activeColor : colors.border,
+        },
+        selected ? shadowGlow(activeColor, 8) : undefined,
+      ]}
     >
       {icon ? (
         <Ionicons name={icon} size={14} color={selected ? '#FFFFFF' : colors.textSecondary} />
@@ -218,7 +264,7 @@ export function Chip({
       >
         {label}
       </Text>
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -243,8 +289,8 @@ export function Avatar({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: `${color}2E`,
-          borderWidth: ringColor ? 2 : 1.5,
+          backgroundColor: `${color}28`,
+          borderWidth: ringColor ? 2.5 : 1.5,
           borderColor: ringColor ?? `${color}88`,
           alignItems: 'center',
           justifyContent: 'center',
@@ -277,7 +323,7 @@ export function Avatar({
             justifyContent: 'center',
           }}
         >
-          <Ionicons name="checkmark" size={Math.max(8, size * 0.2)} color="#090A0D" />
+          <Ionicons name="checkmark" size={Math.max(8, size * 0.2)} color="#07080B" />
         </View>
       ) : null}
     </View>
@@ -310,7 +356,13 @@ export function SectionHeader({
     >
       <Text style={[typography.h3, { color: colors.text }]}>{title}</Text>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} hitSlop={8}>
+        <Pressable
+          onPress={() => {
+            triggerHaptic('light');
+            onAction();
+          }}
+          hitSlop={8}
+        >
           <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '700' }}>
             {actionLabel}
           </Text>
@@ -342,14 +394,18 @@ export function ScreenHeader({
         paddingTop: spacing.md,
         paddingBottom: spacing.md,
         gap: spacing.md,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.border,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1 }}>
         {showBack ? (
-          <Pressable
+          <ScalePressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
             hitSlop={10}
-            style={({ pressed }) => ({
+            haptic="light"
+            scaleTo={0.9}
+            style={{
               width: 38,
               height: 38,
               borderRadius: 19,
@@ -358,11 +414,10 @@ export function ScreenHeader({
               borderColor: colors.border,
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: pressed ? 0.75 : 1,
-            })}
+            }}
           >
             <Ionicons name="chevron-back" size={20} color={colors.text} />
-          </Pressable>
+          </ScalePressable>
         ) : null}
         <View style={{ flex: 1 }}>
           <Text style={[typography.h2, { color: colors.text }]} numberOfLines={1}>
@@ -413,15 +468,19 @@ export function ToggleRow({
         {icon ? (
           <View
             style={{
-              width: 34,
-              height: 34,
-              borderRadius: 10,
-              backgroundColor: colors.surfaceMuted,
+              width: 36,
+              height: 36,
+              borderRadius: 11,
+              backgroundColor: value ? colors.primarySoft : colors.surfaceMuted,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Ionicons name={icon} size={18} color={colors.textSecondary} />
+            <Ionicons
+              name={icon}
+              size={18}
+              color={value ? colors.primary : colors.textSecondary}
+            />
           </View>
         ) : null}
         <View style={{ flex: 1 }}>
@@ -451,6 +510,8 @@ export function InputField({
   error,
   icon,
   containerStyle,
+  onFocus,
+  onBlur,
   ...props
 }: TextInputProps & {
   label?: string;
@@ -459,10 +520,17 @@ export function InputField({
   containerStyle?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={[{ gap: 6 }, containerStyle]}>
       {label ? (
-        <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
+        <Text
+          style={[
+            typography.caption,
+            { color: focused ? colors.primary : colors.textSecondary, fontWeight: '600' },
+          ]}
+        >
           {label}
         </Text>
       ) : null}
@@ -471,15 +539,21 @@ export function InputField({
           flexDirection: 'row',
           alignItems: 'center',
           gap: 10,
-          backgroundColor: colors.surfaceMuted,
+          backgroundColor: focused ? colors.surface : colors.surfaceMuted,
           borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: error ? colors.danger : colors.border,
+          borderWidth: 1.5,
+          borderColor: error ? colors.danger : focused ? colors.primary : colors.border,
           paddingHorizontal: 14,
           minHeight: 48,
         }}
       >
-        {icon ? <Ionicons name={icon} size={18} color={colors.textMuted} /> : null}
+        {icon ? (
+          <Ionicons
+            name={icon}
+            size={18}
+            color={focused ? colors.primary : colors.textMuted}
+          />
+        ) : null}
         <TextInput
           placeholderTextColor={colors.textMuted}
           style={{
@@ -487,6 +561,14 @@ export function InputField({
             color: colors.text,
             fontSize: 15,
             paddingVertical: 12,
+          }}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
           }}
           {...props}
         />
@@ -510,16 +592,33 @@ export function SkeletonBlock({
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
+  const opacity = useSharedValue(0.45);
+
+  useEffect(() => {
+    opacity.value = withRepeat(
+      withSequence(
+        withTiming(0.85, { duration: 750, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.38, { duration: 750, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+  }, [opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
   return (
-    <View
+    <Animated.View
       style={[
         {
           width,
           height,
           borderRadius,
           backgroundColor: colors.surfaceHighlight,
-          opacity: 0.7,
         },
+        animStyle,
         style,
       ]}
     />
@@ -544,10 +643,12 @@ export function EmptyState({
     <View style={{ alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl, gap: 12 }}>
       <View
         style={{
-          width: 64,
-          height: 64,
-          borderRadius: 32,
+          width: 68,
+          height: 68,
+          borderRadius: 34,
           backgroundColor: colors.surfaceMuted,
+          borderWidth: 1,
+          borderColor: colors.border,
           alignItems: 'center',
           justifyContent: 'center',
         }}

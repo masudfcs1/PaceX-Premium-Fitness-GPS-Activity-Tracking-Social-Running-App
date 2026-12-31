@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { PaceXWordmark } from '@/components/animations/PaceXLogo';
+import { FadeInSlide } from '@/components/animations/Motion';
 import { Button } from '@/components/ui/Primitives';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -111,12 +112,12 @@ export default function WelcomeScreen() {
           </View>
         </View>
 
-        <View style={{ gap: 20 }}>
+        <FadeInSlide key={idx} style={{ gap: 20 }}>
           <View style={{ gap: 10 }}>
-            <Text style={{ color: '#F5F7FA', fontSize: 34, lineHeight: 39, fontWeight: '800', letterSpacing: -1 }}>
+            <Text style={{ color: '#F7F8FA', fontSize: 34, lineHeight: 39, fontWeight: '800', letterSpacing: -1 }}>
               {slide.title}
             </Text>
-            <Text style={{ color: '#9EA8B8', fontSize: 15, lineHeight: 22 }}>{slide.body}</Text>
+            <Text style={{ color: '#A1ACBE', fontSize: 15, lineHeight: 22 }}>{slide.body}</Text>
           </View>
 
           {/* Animated dots */}
@@ -162,7 +163,7 @@ export default function WelcomeScreen() {
               style={{ borderColor: '#2E3446' }}
             />
           </View>
-        </View>
+        </FadeInSlide>
       </ScrollView>
     </LinearGradient>
   );
