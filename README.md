@@ -122,7 +122,7 @@ paceX/
     ├── store/                   # useAppStore.ts (Zustand persisted offline-first store)
     ├── theme/                   # colors.ts, tokens.ts, ThemeContext.tsx
     ├── types/                   # models.ts
-    └── utils/                   # format.ts, geo.ts, validation.ts
+    └── utils/                   # format.ts, geo.ts, validation.ts.
 ```
 
 ---
